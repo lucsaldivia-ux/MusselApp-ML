@@ -59,34 +59,34 @@ def otsu(valores):
 
 
 def buscar_referencia(img, lado_max=1000):
-    """Devuelve (x0, y0, x1, y1) del cuadrado negro más cuadrado y más lleno, o None.
+    """Devuelve (x0, y0, x1, y1) del cuadrado oscuro más cuadrado y más lleno, o None.
 
-    Una concha oscura ocupa ~78 % de su recuadro (es una elipse); el cuadrado impreso, ~100 %. Por eso se exige
-    lados parecidos (0,85–1,18) y relleno ≥ 0,90.
+    Una concha oscura ocupa ~78 % de su recuadro (es una elipse); el cuadrado, ~100 % si está impreso y ~87 % si está
+    recortado a mano y algo torcido. Por eso se exige lados parecidos (0,85–1,18) y relleno ≥ 0,85. Se prueba con
+    varios umbrales de oscuridad (90, 110 y 130): un cuadrado gris oscuro o con reflejo no pasa el de 90.
     """
     from scipy import ndimage
     escala = min(1.0, lado_max / max(img.size))
     chica = img.convert('L').resize((max(1, int(img.width * escala)), max(1, int(img.height * escala))))
     lum = np.asarray(chica, dtype=np.uint8)
-    oscuro = lum <= min(otsu(lum), 90)          # el cuadrado es casi negro
-    etiquetas, n = ndimage.label(oscuro)
-    if n == 0:
-        return None
+    umbral_otsu = otsu(lum)
     area_min = 0.0005 * lum.size
     mejor, mejor_puntaje = None, 0.0
-    for i, sl in enumerate(ndimage.find_objects(etiquetas), start=1):
-        if sl is None:
-            continue
-        alto, ancho = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
-        if alto * ancho < area_min or min(alto, ancho) < 8:
-            continue
-        proporcion = ancho / alto
-        relleno = (etiquetas[sl] == i).sum() / (alto * ancho)
-        if not (0.85 <= proporcion <= 1.18) or relleno < 0.90:
-            continue
-        puntaje = relleno - abs(1 - proporcion)
-        if puntaje > mejor_puntaje:
-            mejor, mejor_puntaje = (sl[1].start, sl[0].start, sl[1].stop, sl[0].stop), puntaje
+    for tope in (90, 110, 130):
+        etiquetas, n = ndimage.label(lum <= min(umbral_otsu, tope))
+        for i, sl in enumerate(ndimage.find_objects(etiquetas), start=1):
+            if sl is None:
+                continue
+            alto, ancho = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+            if alto * ancho < area_min or min(alto, ancho) < 8:
+                continue
+            proporcion = ancho / alto
+            relleno = (etiquetas[sl] == i).sum() / (alto * ancho)
+            if not (0.85 <= proporcion <= 1.18) or relleno < 0.85:
+                continue
+            puntaje = relleno - abs(1 - proporcion)
+            if puntaje > mejor_puntaje:
+                mejor, mejor_puntaje = (sl[1].start, sl[0].start, sl[1].stop, sl[0].stop), puntaje
     if mejor is None:
         return None
     return tuple(v / escala for v in mejor)
